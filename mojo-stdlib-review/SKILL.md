@@ -17,36 +17,40 @@ Red-team adversarial review of Mojo stdlib PRs: $ARGUMENTS
 
 ## Overview
 
-This skill performs adversarial (red-team) reviews of pull requests against the Mojo standard
-library. Unlike friendly reviews that skim for obvious issues, adversarial reviews actively try
-to prove every claim wrong by cross-referencing the actual stdlib source, the docstrings of
-sibling APIs, the trait definitions, the existing tests/benchmarks, and the rules in
+This skill performs adversarial (red-team) reviews of pull requests against the
+Mojo standard library. Unlike friendly reviews that skim for obvious issues,
+adversarial reviews actively try to prove every claim wrong by cross-referencing
+the actual stdlib source, the docstrings of sibling APIs, the trait definitions,
+the existing tests/benchmarks, and the rules in
 [`mojo-stdlib-contributing`](../mojo-stdlib-contributing/SKILL.md).
 
 The skill spawns one `general-purpose` agent per PR in parallel. Each agent:
 
 1. Reads the full PR diff
-2. Loads `mojo-stdlib-contributing` rules and the local stdlib source as ground truth
+2. Loads `mojo-stdlib-contributing` rules and the local stdlib source as ground
+   truth
 3. Extracts every verifiable claim and every removed line
 4. Verifies each claim against the source of truth
 5. Double-checks findings before reporting
-6. Writes findings to a local file for the author to auto-fix (default), or posts review
-   comments on the PR (opt-in via "in post mode")
+6. Writes findings to a local file for the author to auto-fix (default), or
+   posts review comments on the PR (opt-in via "in post mode")
 
 ## Output modes
 
-Default is **local mode**: write findings to `.specs/stdlib-review-<PR>.md` and return the path
-plus per-category counts to the caller. Do NOT post PR comments. This is the canonical
-"self-review gate" used by stdlib contributors before flipping a draft PR to ready-for-review.
-It runs on the local Claude Code subscription and avoids spamming the PR with comments that the
-author will resolve before any maintainer sees them.
+Default is **local mode**: write findings to `.specs/stdlib-review-<PR>.md` and
+return the path plus per-category counts to the caller. Do NOT post PR comments.
+This is the canonical "self-review gate" used by stdlib contributors before
+flipping a draft PR to ready-for-review. It runs on the local Claude Code
+subscription and avoids spamming the PR with comments that the author will
+resolve before any maintainer sees them.
 
-If `$ARGUMENTS` contains "post", "post mode", "post comments", "post to PR", or equivalent
-phrasing, switch to **post mode**: findings are posted on the PR via `gh pr review --comment`.
-Use this when reviewing someone else's PR rather than self-reviewing your own draft.
+If `$ARGUMENTS` contains "post", "post mode", "post comments", "post to PR", or
+equivalent phrasing, switch to **post mode**: findings are posted on the PR via
+`gh pr review --comment`. Use this when reviewing someone else's PR rather than
+self-reviewing your own draft.
 
-Phrases like "in local mode" / "local fix" / "no post" also explicitly request the default
-local mode and are accepted (no-op).
+Phrases like "in local mode" / "local fix" / "no post" also explicitly request
+the default local mode and are accepted (no-op).
 
 ## Phase 1: Parse Input
 
@@ -78,13 +82,15 @@ Present a summary table and ask for confirmation:
 
 ### Step 3: Scope guard
 
-This skill targets PRs that touch the Mojo stdlib. From the `files` list returned by
-`gh pr view`, verify at least one path matches `mojo/stdlib/std/**`, `mojo/stdlib/test/**`,
-`mojo/stdlib/benchmarks/**`, `mojo/stdlib/docs/**`, `mojo/docs/nightly-changelog.md`, or
-`mojo/docs/code/**`. If none match, warn the user and ask whether to proceed (a non-stdlib PR is
-better served by the general `adversarial-review` skill).
+This skill targets PRs that touch the Mojo stdlib. From the `files` list
+returned by `gh pr view`, verify at least one path matches `Mojo/stdlib/**`,
+`Mojo/docs/contributing/stdlib/**`, `Mojo/docs/site/nightly-changelog.md`, or
+`Mojo/docs/site/code/**`. If none match, warn
+the user and ask whether to proceed (a non-stdlib PR is better served by the
+general `adversarial-review` skill).
 
-Do NOT do any further "domain detection". This skill has a single domain: Mojo stdlib.
+Do NOT do any further "domain detection". This skill has a single domain: Mojo
+stdlib.
 
 ---
 
@@ -92,17 +98,20 @@ Do NOT do any further "domain detection". This skill has a single domain: Mojo s
 
 ### Step 4: Launch agents in parallel
 
-For each PR, spawn a `general-purpose` agent using the Agent tool with `run_in_background: true`.
+For each PR, spawn a `general-purpose` agent using the Agent tool with
+`run_in_background: true`.
 
 **All agents MUST be launched in a single message** to maximize parallelism.
 
-Use `stdlib-review-{pr_number}` as the agent `description` (e.g., `"stdlib-review-6276"`).
-Capture the returned agent ID from each Agent tool call.
+Use `stdlib-review-{pr_number}` as the agent `description` (e.g.,
+`"stdlib-review-6276"`). Capture the returned agent ID from each Agent tool
+call.
 
-Before spawning, choose **one** emit block (local mode default OR post mode) based on
-`$ARGUMENTS` and inline it as `{EMIT_SECTION}` so the agent receives a single unambiguous
-instruction. Default is local mode; switch to post mode only if `$ARGUMENTS` explicitly opts
-in via "post", "post mode", "post comments", "post to PR", or equivalent phrasing.
+Before spawning, choose **one** emit block (local mode default OR post mode)
+based on `$ARGUMENTS` and inline it as `{EMIT_SECTION}` so the agent receives a
+single unambiguous instruction. Default is local mode; switch to post mode only
+if `$ARGUMENTS` explicitly opts in via "post", "post mode", "post comments",
+"post to PR", or equivalent phrasing.
 
 ### Agent Prompt Template
 
@@ -121,12 +130,15 @@ the actual stdlib source.
 
 ## Ground truth, in priority order
 
-1. The Mojo stdlib source under `mojo/stdlib/std/**` (read the actual files; do not rely on
+1. The Mojo stdlib source under `Mojo/stdlib/std/**` (read the actual files; do not rely on
    pretrained knowledge of older Mojo syntax).
 2. `mojo-stdlib-contributing/SKILL.md` (recurring rejection reasons; treat its rules as if
    they were a maintainer's standing review checklist).
-3. `mojo/CONTRIBUTING.md`, `mojo/stdlib/docs/style-guide.md`, `mojo/stdlib/docs/development.md`,
-   `mojo/stdlib/docs/docstring-style-guide.md`, `AI_TOOL_POLICY.md`.
+3. `Mojo/stdlib/REVIEW.md` and the guide it points to,
+   `Mojo/docs/contributing/stdlib/code-style.md` (flag every violation, citing
+   the rule). Then `Mojo/CONTRIBUTING.md`,
+   `Mojo/docs/contributing/stdlib/{stdlib-development,docstring-style-guide}.md`
+   and `AI_TOOL_POLICY.md`.
 4. Sibling APIs in the same module (for consistency/symmetry checks).
 5. CPython documentation, only when the PR explicitly claims Python equivalence.
 
@@ -139,9 +151,11 @@ Use Grep, Glob, and Read extensively. Do NOT skip Step 3 below.
 ```bash
 gh pr diff {PR_NUMBER} --repo modular/modular
 gh pr view {PR_NUMBER} --repo modular/modular --json title,body,commits,labels,isDraft
+gh pr checks {PR_NUMBER} --repo modular/modular
 ```
 
-Read the full diff carefully. Note the PR description, the linked GitHub issue (if any), and
+If a check failed, read its log (`gh run view --log-failed`) before anything
+else: a CI failure is a Critical finding. Read the full diff carefully. Note the PR description, the linked GitHub issue (if any), and
 whether the PR is a draft.
 
 ### Step 2: Extract every verifiable claim
@@ -149,15 +163,15 @@ whether the PR is a draft.
 For each changed file, extract claims of every category below. Each table row's "Verify
 against" column is where the agent must look to confirm or refute the claim.
 
-#### A. Process & scope (sources: PR body, commits, `mojo/CONTRIBUTING.md`, `AI_TOOL_POLICY.md`)
+#### A. Process & scope (sources: PR body, commits, `Mojo/CONTRIBUTING.md`, `AI_TOOL_POLICY.md`)
 
 | Claim type | Verify against |
 |---|---|
 | Adds a new public API on an existing type | `gh issue list --repo modular/modular --search "<api name>"` -- a GH issue MUST exist before new APIs |
 | PR is marked draft | `isDraft` field -- new-API PRs should stay draft until consensus |
-| `Assisted-by: AI` present in every commit and the PR body | `gh pr view ... --json commits,body` |
+| `Assisted-by: AI` present | `AI_TOOL_POLICY.md` accepts the PR body or the commit message; a missing commit trailer is Minor, not a violation |
 | One logical change per PR | The set of files touched -- flag PRs that mix unrelated concerns (e.g. `ArcPointer` hashable + new `String.capitalize`) |
-| Changelog entry exists / does not exist | `mojo/docs/nightly-changelog.md` -- entries are required for user-facing changes and FORBIDDEN for NFC / implementation-detail PRs (e.g. DRY refactors) |
+| Changelog entry exists / does not exist | `Mojo/docs/site/nightly-changelog.md` -- entries are required for user-facing changes and FORBIDDEN for NFC / implementation-detail PRs (e.g. DRY refactors) |
 | Changelog scope matches PR scope | The diff -- flag entries that document changes not in the PR, or omit user-facing additions present in the PR |
 
 #### B. API design & symmetry (sources: sibling methods, CPython docs when claimed)
@@ -165,7 +179,7 @@ against" column is where the agent must look to confirm or refute the claim.
 | Claim type | Verify against |
 |---|---|
 | "Equivalent to Python's `math.X`" / "matches Python" | CPython behavior. Check positional-only (`/`), keyword-only (`*`), exception types, edge cases (e.g. `k > n` in `math.perm`). |
-| New method's error type matches sibling methods | The sibling implementations (e.g. `tell()` vs `seek()` on `FileHandle` -- both should raise `Error("...")`, not bare strings) |
+| New method's error type matches sibling methods | The sibling implementations (e.g. `tell()` vs `seek()` on `FileHandle` -- both raise the same typed error, e.g. `IOError`) |
 | New method duplicates existing logic | Sibling methods -- e.g. `tell()` could be `seek(0, SEEK_CUR)`; new ordering dunders could delegate to `_compare()` |
 | Takes `Int` for an integer arg | Consider whether `Scalar[dtype]` is the right generic; flag `Int`-only when other integer dtypes are natural |
 | Adds `Hashable` without `Equatable` | Dict/Set key element traits in `std/collections/dict.mojo` -- both are required |
@@ -175,7 +189,6 @@ against" column is where the agent must look to confirm or refute the claim.
 | Claim type | Verify against |
 |---|---|
 | Conforms to `Comparable` | `std/builtin/comparable.mojo` -- requires `def __lt__`; defaults provide `__le__/__gt__/__ge__`; `Comparable` extends `Equatable` so don't list both |
-| Required dunders implemented as `fn` | Trait requires `def`; `fn` may fail to satisfy conformance |
 | Duplicates default trait methods | Drop redundant overrides unless there's a measured reason |
 | Generic constrained-conformance dunder (e.g. `Tuple.__lt__` over `AllComparable`) | Existing pattern: use `_constrained_conforms_to_*` + `trait_downcast`; do not re-implement `_compare`-style logic |
 
@@ -221,7 +234,7 @@ against" column is where the agent must look to confirm or refute the claim.
 | Claim type | Verify against |
 |---|---|
 | Inputs and results in the hot loop are not `black_box()`/`keep()` | Required, or the compiler may optimize the bench away |
-| Uses `@parameter`-style closure | New code should use unified closures: `def call_fn() raises {mut f}:` |
+| Uses `@parameter`-style closure | New code uses capture lists: `@inline(.always) def call_fn() {imm}:` |
 | `keep(x)` used to silence unused warnings | Forbidden -- use `_ = value^` |
 | Setup inside the hot loop | Setup goes outside `call_fn`; use `iter_with_setup` for destructive benches |
 | Bench data doesn't match the docstring/comment | Read setup carefully (e.g. "element in the middle" must actually be in the middle) |
@@ -269,12 +282,13 @@ against" column is where the agent must look to confirm or refute the claim.
 | Reverse SIMD scan without negative `pos_in_block` check | Use `count_leading_zeros` and handle the no-match case |
 | `vectorized_end` doesn't account for full SIMD block width | OOB read risk; verify |
 
-#### L. Style / patterns (sources: `style-guide.md`, surrounding code)
+#### L. Style / patterns (sources: `code-style.md`, surrounding code)
+
+Check the diff against every rule in `code-style.md` (pattern matching, typed
+errors, `# SAFETY:` comments, naming, testing). The rows below are extra.
 
 | Claim type | Verify against |
 |---|---|
-| Uses `fn` for new stdlib code | Prefer `def` (per recurring reviewer feedback) |
-| Uses `@parameter` in new code | Prefer `comptime` |
 | Imports from deep submodule path (e.g. `std.benchmark.benchmark.Batch`) | Use stable re-export (`from std.benchmark import Batch`) |
 | Section header formatting inconsistent with the rest of the file | Match existing style exactly (spacing of `# ===---===#`) |
 | Error message constructed with `+ String(...)` concatenation | Use t-strings (`t"... {expr} ..."`) -- avoids intermediate allocations |
@@ -286,11 +300,14 @@ against" column is where the agent must look to confirm or refute the claim.
 |---|---|
 | Slice via `self[:idx]` / `self[idx + n:]` on a `StringSlice[byte=...]` | Required: `self[byte = :idx]` / `self[byte = idx + n :]` (`byte` is a required keyword) |
 
-#### N. Renames / key references (use Grep)
+#### N. Renames, removals and enum conversions (use Grep)
 
 | Claim type | Verify against |
 |---|---|
 | Renames a dict key, env var, string identifier, or constant | Grep the OLD name across the whole repo. Every read AND write site must be updated; silent default lookups otherwise. |
+| Removes or renames a public or `_`-prefixed field or method | Grep the whole repo, not only `Mojo/` (`max/` tests and kernels use stdlib internals) |
+| "The only behavior change is X" | Build both versions and compare: `conforms_to(T, Hashable)` etc., `repr`, `size_of`. A struct turned `enum` gains conformances silently |
+| Adds a warning (unreachable `case _`, deprecation) | Bazel builds with `-Werror`; a warning breaks downstream targets |
 
 ### Step 3: Verify EVERY claim against source of truth
 
@@ -313,6 +330,7 @@ self-description. Use Grep + Read.
 ### Step 4: Check completeness
 
 - Missing test cases (Unicode, empty, edge widths, abort paths)
+- Checks the PR body says were run by hand but that no committed test covers
 - Missing changelog entry for a user-facing change (or unwanted entry for NFC)
 - Public API without docstring example
 - New API without GH issue link
@@ -321,7 +339,7 @@ self-description. Use Grep + Read.
 
 - Internal: does the docstring match the implementation? does the PR description match the diff?
 - External: does the new method's error type, signature shape, and naming match its siblings?
-- Style: does it follow `style-guide.md` and the conventions of the surrounding file?
+- Style: does it follow `code-style.md` and the conventions of the surrounding file?
 
 ### Step 6: Double-check before commenting
 
@@ -430,9 +448,11 @@ All agents run in background. You will be notified as each completes.
 
 As each agent completes, record its results:
 
-- Number of issues by category (Critical / Factual / Completeness / Inconsistency / Question / Minor)
+- Number of issues by category (Critical / Factual / Completeness /
+  Inconsistency / Question / Minor)
 - Number of claims verified correct
-- Whether the review was written to `.specs/` (local mode, default) or posted (post mode)
+- Whether the review was written to `.specs/` (local mode, default) or posted
+  (post mode)
 
 Report each completion to the user with a brief summary.
 
@@ -463,8 +483,9 @@ If an agent fails (e.g. `gh` auth issue, missing file, hit token budget):
 - [Suggestions to fold new rules into `mojo-stdlib-contributing`]
 ```
 
-In **local mode** (default), end with the list of `.specs/stdlib-review-<PR>.md` paths.
-In **post mode**, end with: "All review comments have been posted on each PR."
+In **local mode** (default), end with the list of `.specs/stdlib-review-<PR>.md`
+paths. In **post mode**, end with: "All review comments have been posted on each
+PR."
 
 ### Step 8: Follow-up options
 
@@ -472,34 +493,41 @@ Ask the user via `AskUserQuestion`:
 
 **Next steps** (header: "Next steps"):
 
-- **Fix locally** (default for local-mode runs): Read each `.specs/stdlib-review-<PR>.md` and
-  apply fixes on the local branch. When the fix involves writing or rewriting a docstring or
-  inline comment, keep it concise: a one-line summary plus Args/Returns/Raises sections only when
-  non-obvious, and inline comments only when the WHY isn't self-evident from the code. Do not
-  restate the signature, narrate the implementation, or add multi-paragraph prose.
+- **Fix locally** (default for local-mode runs): Read each
+  `.specs/stdlib-review-<PR>.md` and apply fixes on the local branch. When the
+  fix involves writing or rewriting a docstring or inline comment, keep it
+  concise: a one-line summary plus Args/Returns/Raises sections only when
+  non-obvious, and inline comments only when the WHY isn't self-evident from the
+  code. Do not restate the signature, narrate the implementation, or add
+  multi-paragraph prose.
 - **Done**: Reviews are in place, nothing more needed.
-- **Re-review**: Run another pass on specific PRs (e.g. after the author pushes fixes).
-- **Update `mojo-stdlib-contributing`**: If a recurring pattern surfaced that isn't in the
-  contributing skill yet, propose an edit.
+- **Re-review**: Run another pass on specific PRs (e.g. after the author pushes
+  fixes).
+- **Update `mojo-stdlib-contributing`**: If a recurring pattern surfaced that
+  isn't in the contributing skill yet, propose an edit.
 
 ---
 
 ## Important Notes
 
-- **Single domain**: This skill is Mojo-stdlib-only. Use the general `adversarial-review` skill
-  for non-stdlib PRs.
-- **Agent type**: Always `general-purpose`. Stdlib expertise comes from the prompt (and from
-  reading `mojo-stdlib-contributing` as the agent's first move), not the agent type.
-- **Parallelism**: All agents MUST be launched in a single message for maximum parallelism.
-- **False-positive prevention**: Step 6 (double-check) is critical. A review that surfaces
-  wrong findings wastes the author's time and, in post mode, costs trust and review-bandwidth.
-  When in doubt, classify as Question.
-- **Scope**: This skill emits reviews; it does NOT modify code. The author (or caller) fixes
-  issues based on the findings file (local mode) or PR comments (post mode).
-- **Default is local mode**: re-running overwrites `.specs/stdlib-review-<PR>.md` (idempotent).
-  In post mode, re-running posts a fresh review comment each time -- warn the user before
-  re-reviewing a PR you already reviewed in post mode.
-- **Cost**: Each agent reads heavily (PR files + stdlib source + sibling APIs + the
-  contributing skill). For N PRs, expect proportional reads. Local mode (default) amortizes
-  this: run it once before flipping to ready-for-review and you avoid triggering the paid CI
-  reviewer on every push.
+- **Single domain**: This skill is Mojo-stdlib-only. Use the general
+  `adversarial-review` skill for non-stdlib PRs.
+- **Agent type**: Always `general-purpose`. Stdlib expertise comes from the
+  prompt (and from reading `mojo-stdlib-contributing` as the agent's first
+  move), not the agent type.
+- **Parallelism**: All agents MUST be launched in a single message for maximum
+  parallelism.
+- **False-positive prevention**: Step 6 (double-check) is critical. A review
+  that surfaces wrong findings wastes the author's time and, in post mode, costs
+  trust and review-bandwidth. When in doubt, classify as Question.
+- **Scope**: This skill emits reviews; it does NOT modify code. The author (or
+  caller) fixes issues based on the findings file (local mode) or PR comments
+  (post mode).
+- **Default is local mode**: re-running overwrites
+  `.specs/stdlib-review-<PR>.md` (idempotent). In post mode, re-running posts a
+  fresh review comment each time -- warn the user before re-reviewing a PR you
+  already reviewed in post mode.
+- **Cost**: Each agent reads heavily (PR files + stdlib source + sibling APIs +
+  the contributing skill). For N PRs, expect proportional reads. Local mode
+  (default) amortizes this: run it once before flipping to ready-for-review and
+  you avoid triggering the paid CI reviewer on every push.
